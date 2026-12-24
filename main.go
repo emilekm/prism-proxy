@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/emilekm/go-prbf2/prism"
@@ -33,7 +34,10 @@ func main() {
 func run() error {
 	flag.Parse()
 
-	prismPass := os.Getenv("PRISM_PASS")
+	prismPass, err := secretFromEnv("PRISM_PASS")
+	if err != nil {
+		return err
+	}
 
 	if slices.Contains([]string{*prismAddr, *prismUser, prismPass}, "") {
 		return fmt.Errorf("prism-addr, prism-user, and PRISM_PASS environment variable must be set")
@@ -89,4 +93,24 @@ func run() error {
 	}
 
 	return fmt.Errorf("PRISM connection lost: %w", context.Cause(prismClient.Context()))
+}
+
+// secretFromEnv reads name, or the file named by name_FILE minus one trailing newline.
+func secretFromEnv(name string) (string, error) {
+	fileKey := name + "_FILE"
+	file, ok := os.LookupEnv(fileKey)
+	if !ok {
+		return os.Getenv(name), nil
+	}
+
+	if _, set := os.LookupEnv(name); set {
+		return "", fmt.Errorf("%s and %s are both set", name, fileKey)
+	}
+
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", fileKey, err)
+	}
+
+	return strings.TrimSuffix(string(raw), "\n"), nil
 }
